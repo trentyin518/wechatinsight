@@ -230,6 +230,48 @@ def _filter_conditions(filters: AccountFilters | None):
     return conditions
 
 
+def _account_identity(account: WechatAccount) -> str:
+    """Stable identity used to collapse duplicate rows in a result page.
+
+    Prefer ``wechat_id`` (precise). xmedi accounts carry no wechat_id, so fall
+    back to the display name scoped to the primary provider.
+    """
+    wid = (account.wechat_id or "").strip().lower()
+    if wid:
+        return f"wid:{wid}"
+    name = (account.name or "").strip().lower()
+    return f"name:{account.primary_provider or ''}:{name}"
+
+
+def _completeness(account: WechatAccount) -> int:
+    fields = (
+        account.wechat_id,
+        account.avatar_url,
+        account.description,
+        account.verification_subject,
+        account.category,
+        account.region,
+    )
+    return sum(1 for value in fields if value)
+
+
+def _dedupe_accounts(rows: list[WechatAccount]) -> tuple[list[WechatAccount], int]:
+    if len(rows) < 2:
+        return rows, 0
+    best: dict[str, WechatAccount] = {}
+    order: list[str] = []
+    for account in rows:
+        key = _account_identity(account)
+        current = best.get(key)
+        if current is None:
+            best[key] = account
+            order.append(key)
+        elif _completeness(account) > _completeness(current):
+            best[key] = account
+    deduped = [best[key] for key in order]
+    return deduped, len(rows) - len(deduped)
+
+
 def search_local(
     session: Session,
     keyword: str,
@@ -258,7 +300,9 @@ def search_local(
 
     total = session.scalar(count_stmt) or 0
     stmt = stmt.order_by(WechatAccount.id.desc()).offset((page - 1) * page_size).limit(page_size)
-    return list(session.scalars(stmt)), total
+    rows = list(session.scalars(stmt))
+    deduped, removed = _dedupe_accounts(rows)
+    return deduped, max(total - removed, 0)
 
 
 def search_by_article_local(

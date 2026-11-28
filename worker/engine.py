@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
@@ -28,9 +28,12 @@ logger = logging.getLogger("wechat_insight.worker")
 # giving up on the job.
 _FALLBACK_CODES = frozenset(
     {
-        "DATA_SOURCE_BAD_REQUEST",
-        "DATA_SOURCE_UNAVAILABLE",
-        "DATA_SOURCE_BILLING",
+        "DATA_SOURCE_BAD_REQUEST",  # 数据源拒绝请求 (400 / VALIDATION_ERROR)
+        "DATA_SOURCE_UNAVAILABLE",  # 5xx 不可用
+        "DATA_SOURCE_BUSY",  # 数据源暂不可用 (503 / NOT_AVAILABLE)
+        "DATA_SOURCE_BILLING",  # 余额不足
+        "DATA_SOURCE_RATE_LIMITED",  # 限流
+        "DATA_SOURCE_AUTH",  # 鉴权失败（换源可能有效）
     }
 )
 
@@ -163,9 +166,41 @@ async def _failover(
 
     account.primary_provider = secondary
     job.provider = secondary
+    _repoint_open_jobs(session, account, secondary)
     session.flush()
     logger.info("job %s failed over to %s for account %s", job.id, secondary, account.id)
     return True
+
+
+def _repoint_open_jobs(
+    session: Session, account: WechatAccount, provider_name: str
+) -> None:
+    """Move this account's still-open jobs onto ``provider_name``.
+
+    After a successful failover we don't want the rest of the batch to keep
+    retrying the source that just failed, so pending/retry jobs (account-level
+    and this account's article metrics) are re-pointed to the fallback provider.
+    """
+    open_statuses = [JobStatus.PENDING, JobStatus.RETRY]
+    session.execute(
+        update(SyncJob)
+        .where(
+            SyncJob.target_type == "account",
+            SyncJob.target_id == account.id,
+            SyncJob.status.in_(open_statuses),
+        )
+        .values(provider=provider_name)
+    )
+    article_ids = select(WechatArticle.id).where(WechatArticle.account_id == account.id)
+    session.execute(
+        update(SyncJob)
+        .where(
+            SyncJob.target_type == "article",
+            SyncJob.target_id.in_(article_ids),
+            SyncJob.status.in_(open_statuses),
+        )
+        .values(provider=provider_name)
+    )
 
 
 def _concurrency(settings: Settings) -> int:

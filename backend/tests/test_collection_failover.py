@@ -62,6 +62,21 @@ def test_metrics_job_fails_over_to_qovia(session, monkeypatch):
         provider="xmedi",
         priority=Priority.B,
     )
+    # A second, still-pending metrics job for the same account that should be
+    # re-pointed to qovia once the first job fails over.
+    article2 = articles_repo.upsert_from_provider(
+        session,
+        acc.id,
+        ProviderArticle(provider="xmedi", title="文章2", url="https://mp.weixin.qq.com/s/def"),
+    )
+    pending_job = jobs_repo.create_job(
+        session,
+        job_type=JobType.SYNC_METRICS,
+        target_type="article",
+        target_id=article2.id,
+        provider="xmedi",
+        priority=Priority.B,
+    )
     session.commit()
     # The engine claims (start) a job before running it, moving PENDING -> RUNNING.
     assert jobs_repo.start(session, job) is True
@@ -79,3 +94,7 @@ def test_metrics_job_fails_over_to_qovia(session, monkeypatch):
     assert job.status == JobStatus.SUCCESS
     # The account is switched to qovia so later cycles stop hitting xmedi.
     assert acc.primary_provider == "qovia"
+    # The account's other open job is re-pointed to qovia too.
+    session.expire_all()
+    refreshed = session.get(type(pending_job), pending_job.id)
+    assert refreshed is not None and refreshed.provider == "qovia"
