@@ -18,9 +18,21 @@ from app.repositories import accounts as accounts_repo
 from app.repositories import articles as articles_repo
 from app.repositories import jobs as jobs_repo
 from app.repositories import usage as usage_repo
+from app.services import supplement as supplement_service
 from worker.tasks import sync_accounts, sync_articles, sync_metrics
 
 logger = logging.getLogger("wechat_insight.worker")
+
+
+# Data-source rejection/outage codes that warrant a failover to qovia before
+# giving up on the job.
+_FALLBACK_CODES = frozenset(
+    {
+        "DATA_SOURCE_BAD_REQUEST",
+        "DATA_SOURCE_UNAVAILABLE",
+        "DATA_SOURCE_BILLING",
+    }
+)
 
 
 async def run_job(
@@ -32,35 +44,16 @@ async def run_job(
     settings = settings or get_settings()
     provider = provider or get_provider(job.provider)
     try:
-        if job.job_type == JobType.SYNC_ACCOUNT:
-            account = accounts_repo.get_by_id(session, job.target_id) if job.target_id else None
-            if account is None:
-                raise ProviderError("目标账号不存在。")
-            await sync_accounts.sync_account(session, job, account, provider)
-        elif job.job_type == JobType.SYNC_ARTICLES:
-            account = accounts_repo.get_by_id(session, job.target_id) if job.target_id else None
-            if account is None:
-                raise ProviderError("目标账号不存在。")
-            await sync_articles.sync_articles(
-                session,
-                job,
-                account,
-                provider,
-                settings=settings,
-            )
-        elif job.job_type == JobType.SYNC_METRICS:
-            article = articles_repo.get_by_id(session, job.target_id) if job.target_id else None
-            if article is None:
-                raise ProviderError("目标文章不存在。")
-            if getattr(provider, "supports_metrics", True):
-                await sync_metrics.sync_metrics(session, job, article, provider)
-        else:
-            raise ProviderError(f"未知任务类型: {job.job_type}")
-
+        await _dispatch(session, job, provider, settings)
         jobs_repo.succeed(session, job)
         session.commit()
         return job.status
     except AppError as exc:
+        # Data-source rejection/outage: retry the same job on qovia before failing.
+        if exc.code in _FALLBACK_CODES and await _failover(session, job, settings):
+            jobs_repo.succeed(session, job)
+            session.commit()
+            return job.status
         usage_repo.log_usage(
             session,
             provider=getattr(provider, "name", job.provider),
@@ -84,6 +77,95 @@ async def run_job(
         status = jobs_repo.fail(session, job, "INTERNAL_ERROR", str(exc))
         session.commit()
         return status
+
+
+async def _dispatch(
+    session: Session,
+    job: SyncJob,
+    provider: WeChatProvider,
+    settings: Settings,
+    *,
+    provider_id: str | None = None,
+) -> None:
+    if job.job_type == JobType.SYNC_ACCOUNT:
+        account = accounts_repo.get_by_id(session, job.target_id) if job.target_id else None
+        if account is None:
+            raise ProviderError("目标账号不存在。")
+        await sync_accounts.sync_account(
+            session, job, account, provider, provider_id=provider_id
+        )
+    elif job.job_type == JobType.SYNC_ARTICLES:
+        account = accounts_repo.get_by_id(session, job.target_id) if job.target_id else None
+        if account is None:
+            raise ProviderError("目标账号不存在。")
+        await sync_articles.sync_articles(
+            session,
+            job,
+            account,
+            provider,
+            provider_id=provider_id,
+            settings=settings,
+        )
+    elif job.job_type == JobType.SYNC_METRICS:
+        article = articles_repo.get_by_id(session, job.target_id) if job.target_id else None
+        if article is None:
+            raise ProviderError("目标文章不存在。")
+        if getattr(provider, "supports_metrics", True):
+            await sync_metrics.sync_metrics(session, job, article, provider)
+    else:
+        raise ProviderError(f"未知任务类型: {job.job_type}")
+
+
+async def _failover(
+    session: Session, job: SyncJob, settings: Settings
+) -> bool:
+    """Retry a failed job on qovia after a data-source rejection/outage.
+
+    Returns True when the job succeeded on the fallback provider. On success the
+    account's primary provider is switched to qovia so later cycles stop hammering
+    the source that is failing.
+    """
+    secondary = "qovia"
+    if job.provider == secondary:
+        return False
+
+    account: WechatAccount | None = None
+    if job.job_type in (JobType.SYNC_ACCOUNT, JobType.SYNC_ARTICLES):
+        account = accounts_repo.get_by_id(session, job.target_id) if job.target_id else None
+    elif job.job_type == JobType.SYNC_METRICS:
+        article = articles_repo.get_by_id(session, job.target_id) if job.target_id else None
+        if article is not None:
+            account = session.get(WechatAccount, article.account_id)
+    if account is None:
+        return False
+
+    try:
+        fallback = get_provider(secondary)
+    except Exception:
+        logger.warning("no fallback provider %r available for job %s", secondary, job.id)
+        return False
+
+    provider_id: str | None = None
+    if job.job_type in (JobType.SYNC_ACCOUNT, JobType.SYNC_ARTICLES):
+        provider_id = await supplement_service.resolve_secondary_id(
+            session, account, secondary=secondary
+        )
+        if not provider_id:
+            return False
+
+    try:
+        await _dispatch(session, job, fallback, settings, provider_id=provider_id)
+    except Exception:
+        logger.warning(
+            "failover to %s failed for job %s", secondary, job.id, exc_info=True
+        )
+        return False
+
+    account.primary_provider = secondary
+    job.provider = secondary
+    session.flush()
+    logger.info("job %s failed over to %s for account %s", job.id, secondary, account.id)
+    return True
 
 
 def _concurrency(settings: Settings) -> int:

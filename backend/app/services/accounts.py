@@ -20,6 +20,7 @@ from app.repositories import search_retry_queue as search_retry_repo
 from app.repositories import usage as usage_repo
 from app.repositories.accounts import AccountFilters
 from app.services import collection as collection_service
+from app.services import supplement as supplement_service
 from app.services.ratelimit import rate_limiter
 
 logger = logging.getLogger("wechat_insight.search")
@@ -277,9 +278,17 @@ async def search_accounts(
             return SearchResult(items=[], total=0, source="pending")
 
     stored_ids: list[int] = []
+    persisted_accounts: list[WechatAccount] = []
     for account in account_items:
         persisted = accounts_repo.upsert_from_provider(session, account)
         stored_ids.append(persisted.id)
+        persisted_accounts.append(persisted)
+
+    # Fill profile fields the primary source omits (头像 / 账号主体 / 所属行业 /
+    # 运营地区 / 简介) from qovia. Bounded + best-effort so search never fails.
+    await supplement_service.supplement_many(
+        session, persisted_accounts, primary=getattr(provider, "name", provider_name)
+    )
 
     search_cache_repo.store(session, getattr(provider, "name", provider_name), keyword, stored_ids)
 

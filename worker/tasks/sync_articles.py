@@ -34,13 +34,14 @@ async def sync_articles(
     max_pages: int | None = None,
     page_size: int = 20,
     settings: Settings | None = None,
+    provider_id: str | None = None,
 ) -> int:
     """Sync at most ``max_pages`` of articles, persisting the cursor between runs.
 
     ``max_pages`` defaults to ``settings.article_sync_max_pages`` (1) so an
     on-demand sync only pulls the newest page.
     """
-    provider_id = accounts_repo.get_provider_account_id(session, account)
+    provider_id = provider_id or accounts_repo.get_provider_account_id(session, account)
     if not provider_id:
         raise ProviderError("缺少供应商账号映射，无法同步。")
 

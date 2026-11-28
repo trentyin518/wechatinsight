@@ -13,9 +13,14 @@ from app.repositories import usage as usage_repo
 
 
 async def sync_account(
-    session: Session, job: SyncJob, account: WechatAccount, provider: WeChatProvider
+    session: Session,
+    job: SyncJob,
+    account: WechatAccount,
+    provider: WeChatProvider,
+    *,
+    provider_id: str | None = None,
 ) -> None:
-    provider_id = accounts_repo.get_provider_account_id(session, account)
+    provider_id = provider_id or accounts_repo.get_provider_account_id(session, account)
     if not provider_id:
         raise ProviderError("缺少供应商账号映射，无法同步。")
 

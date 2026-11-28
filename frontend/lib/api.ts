@@ -46,7 +46,14 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 
   let response: Response;
   try {
-    response = await fetch(url, { cache: "no-store", ...init, headers });
+    response = await fetch(url, {
+      cache: "no-store",
+      ...init,
+      headers,
+      // Never let a stuck backend hang a server-rendered page; fail fast and
+      // let callers fall back to empty data (they all catch → null).
+      signal: init?.signal ?? AbortSignal.timeout(8000),
+    });
   } catch {
     throw new ApiError("无法连接到后端服务。", "NETWORK_ERROR", 0);
   }

@@ -2,7 +2,7 @@
 const apiTarget =
   process.env.API_PROXY_TARGET ||
   process.env.NEXT_PUBLIC_API_BASE ||
-  "http://localhost:8000";
+  "http://127.0.0.1:8000";
 
 // Loud warning: rewrites() bakes this target in at build time. On Vercel the
 // backend is NOT on localhost, so a default here makes every /api/* call 404
@@ -25,7 +25,7 @@ const nextConfig = {
   ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" } : {}),
   // Allow building even when the API base is only known at deploy time.
   env: {
-    NEXT_PUBLIC_API_BASE: process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000",
+    NEXT_PUBLIC_API_BASE: process.env.NEXT_PUBLIC_API_BASE || "http://127.0.0.1:8000",
     // Frontend gate. Keep false to ship the UI first, then flip to true to
     // require login + approved onboarding (pairs with backend AUTH_ENFORCED).
     NEXT_PUBLIC_AUTH_ENFORCED: process.env.NEXT_PUBLIC_AUTH_ENFORCED || "false",
