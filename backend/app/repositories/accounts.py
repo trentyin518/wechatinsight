@@ -589,6 +589,52 @@ _CATEGORY_HINTS: dict[str, str] = {
 }
 
 
+_REGION_HINTS: dict[str, str] = {
+    # 直辖市
+    "北京": "北京", "上海": "上海", "天津": "天津", "重庆": "重庆",
+    # 省级行政区
+    "河北": "河北", "山西": "山西", "辽宁": "辽宁", "吉林": "吉林", "黑龙江": "黑龙江",
+    "江苏": "江苏", "浙江": "浙江", "安徽": "安徽", "福建": "福建", "江西": "江西",
+    "山东": "山东", "河南": "河南", "湖北": "湖北", "湖南": "湖南", "广东": "广东",
+    "海南": "海南", "四川": "四川", "贵州": "贵州", "云南": "云南", "陕西": "陕西",
+    "甘肃": "甘肃", "青海": "青海", "内蒙古": "内蒙古", "广西": "广西", "西藏": "西藏",
+    "宁夏": "宁夏", "新疆": "新疆", "香港": "香港", "澳门": "澳门", "台湾": "台湾",
+    # 常见城市 → 省
+    "广州": "广东", "深圳": "广东", "东莞": "广东", "佛山": "广东", "珠海": "广东",
+    "杭州": "浙江", "宁波": "浙江", "温州": "浙江", "南京": "江苏", "苏州": "江苏",
+    "无锡": "江苏", "成都": "四川", "武汉": "湖北", "长沙": "湖南", "郑州": "河南",
+    "西安": "陕西", "济南": "山东", "青岛": "山东", "合肥": "安徽", "福州": "福建",
+    "厦门": "福建", "南昌": "江西", "昆明": "云南", "南宁": "广西", "贵阳": "贵州",
+    "太原": "山西", "石家庄": "河北", "沈阳": "辽宁", "大连": "辽宁", "长春": "吉林",
+    "哈尔滨": "黑龙江", "兰州": "甘肃", "乌鲁木齐": "新疆",
+}
+
+
+def apply_location_hints(
+    session: Session, account: WechatAccount, keyword: str
+) -> None:
+    """Fill blank ``category``/``region`` from the search keyword and mark them as
+    inferred. Never overwrites an existing value, so authoritative provider data
+    always wins.
+    """
+    kw = (keyword or "").strip()
+    if not kw:
+        return
+    if not account.category:
+        for token in sorted(_CATEGORY_HINTS, key=len, reverse=True):
+            if token and token in kw:
+                account.category = _CATEGORY_HINTS[token]
+                account.category_inferred = True
+                break
+    if not account.region:
+        for token in sorted(_REGION_HINTS, key=len, reverse=True):
+            if token and token in kw:
+                account.region = _REGION_HINTS[token]
+                account.region_inferred = True
+                break
+    session.flush()
+
+
 def apply_category_hint(session: Session, account: WechatAccount, keyword: str) -> None:
     """Set ``account.category`` from a search keyword when it is still unknown.
 

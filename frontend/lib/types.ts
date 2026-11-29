@@ -10,6 +10,8 @@ export interface AccountOut {
   last_synced_at: string | null;
   category?: string | null;
   region?: string | null;
+  category_inferred?: boolean;
+  region_inferred?: boolean;
   estimated_fans?: number | null;
   avg_read?: number | null;
   avg_like?: number | null;

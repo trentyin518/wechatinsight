@@ -86,8 +86,22 @@ export default async function AccountPage({ params, searchParams }: AccountPageP
               <DataProvenance provider={account.provider} observedAt={account.last_synced_at} label="最近同步" state={account.collection_state} error={account.collection_error} collecting={account.collecting} />
               {account.verification_subject ? <span>认证主体：{account.verification_subject}</span> : null}
               {typeLabel ? <span>账号类型：{typeLabel}</span> : null}
-              {account.category ? <span>所属行业：{account.category}</span> : null}
-              {account.region ? <span>运营地区：{account.region}</span> : null}
+              {account.category ? (
+                <span>
+                  所属行业：{account.category}
+                  {account.category_inferred ? (
+                    <span style={{ color: "#8a94a6", fontSize: "0.85em" }}>（推断）</span>
+                  ) : null}
+                </span>
+              ) : null}
+              {account.region ? (
+                <span>
+                  运营地区：{account.region}
+                  {account.region_inferred ? (
+                    <span style={{ color: "#8a94a6", fontSize: "0.85em" }}>（推断）</span>
+                  ) : null}
+                </span>
+              ) : null}
               {account.is_original ? <span className="tag tag-green">原创号</span> : null}
               {account.has_video ? <span className="tag tag-blue">视频号</span> : null}
             </div>

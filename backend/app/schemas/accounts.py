@@ -21,6 +21,8 @@ class AccountOut(ORMModel):
     last_synced_at: datetime | None = None
     category: str | None = None
     region: str | None = None
+    category_inferred: bool = False
+    region_inferred: bool = False
     estimated_fans: int | None = None
     avg_read: int | None = None
     avg_like: int | None = None

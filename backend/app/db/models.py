@@ -181,6 +181,14 @@ class WechatAccount(Base):
     # and display remain honest. Populated from the provider when available.
     category: Mapped[str | None] = mapped_column(Text, nullable=True)
     region: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # True when category/region were inferred from the search keyword (neither
+    # xmedi nor qovia supply these fields), so the UI can label them as inferred.
+    category_inferred: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    region_inferred: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     estimated_fans: Mapped[int | None] = mapped_column(nullable=True)
     avg_read: Mapped[int | None] = mapped_column(nullable=True)
     avg_like: Mapped[int | None] = mapped_column(nullable=True)

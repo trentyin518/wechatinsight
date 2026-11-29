@@ -79,9 +79,19 @@ export function AccountResultCard({
         <div className="acct-meta">
           <span>账号主体：{account.verification_subject || "—"}</span>
           <span className="acct-meta-sep">·</span>
-          <span>所属行业：{account.category || "—"}</span>
+          <span>
+            所属行业：{account.category || "—"}
+            {account.category_inferred ? (
+              <span style={{ color: "#8a94a6", fontSize: "0.85em" }}>（推断）</span>
+            ) : null}
+          </span>
           <span className="acct-meta-sep">·</span>
-          <span>运营地区：{account.region || "—"}</span>
+          <span>
+            运营地区：{account.region || "—"}
+            {account.region_inferred ? (
+              <span style={{ color: "#8a94a6", fontSize: "0.85em" }}>（推断）</span>
+            ) : null}
+          </span>
         </div>
         <p className="acct-desc">简介：{account.description || "暂无简介"}</p>
 

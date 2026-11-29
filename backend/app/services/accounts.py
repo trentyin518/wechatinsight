@@ -281,6 +281,7 @@ async def search_accounts(
     persisted_accounts: list[WechatAccount] = []
     for account in account_items:
         persisted = accounts_repo.upsert_from_provider(session, account)
+        accounts_repo.apply_location_hints(session, persisted, keyword)
         stored_ids.append(persisted.id)
         persisted_accounts.append(persisted)
 
