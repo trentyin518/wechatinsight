@@ -281,15 +281,21 @@ async def search_accounts(
     persisted_accounts: list[WechatAccount] = []
     for account in account_items:
         persisted = accounts_repo.upsert_from_provider(session, account)
-        accounts_repo.apply_location_hints(session, persisted, keyword)
+        try:
+            accounts_repo.apply_location_hints(session, persisted, keyword)
+        except Exception:  # hints must never break search
+            logger.warning("location hint failed for account %s", persisted.id, exc_info=True)
         stored_ids.append(persisted.id)
         persisted_accounts.append(persisted)
 
     # Fill profile fields the primary source omits (头像 / 账号主体 / 所属行业 /
     # 运营地区 / 简介) from qovia. Bounded + best-effort so search never fails.
-    await supplement_service.supplement_many(
-        session, persisted_accounts, primary=getattr(provider, "name", provider_name)
-    )
+    try:
+        await supplement_service.supplement_many(
+            session, persisted_accounts, primary=getattr(provider, "name", provider_name)
+        )
+    except Exception:  # enrichment must never break search
+        logger.warning("profile supplement failed; continuing", exc_info=True)
 
     search_cache_repo.store(session, getattr(provider, "name", provider_name), keyword, stored_ids)
 

@@ -75,6 +75,29 @@ async def sync_articles(
         if not cursor:
             break
 
+    # Refresh the account's profile (简介 / IP属地 / 发文数 / 头像) once while it
+    # is still empty. xmedi's profile endpoint exposes these beyond name now; the
+    # guard keeps the extra ¥0.15 call to a single first-time fetch (after this
+    # sync, article_count/region get populated so the guard stops firing).
+    if account.description is None and account.article_count is None and account.region is None:
+        try:
+            profile = await provider.get_account(provider_id)
+            usage_repo.log_usage(
+                session,
+                provider=provider.name,
+                endpoint="get_account",
+                success=profile is not None,
+                returned_items=1 if profile else 0,
+                job_id=job.id,
+            )
+            jobs_repo.add_usage(
+                session, job, api_calls=1, estimated_cost=usage_repo.DEFAULT_UNIT_COST_USD
+            )
+            if profile is not None:
+                accounts_repo.upsert_from_provider(session, profile)
+        except Exception:
+            logger.exception("profile refresh failed for account %s", account.id)
+
     accounts_repo.touch_synced(session, account)
     accounts_repo.refresh_derived_attributes(session, account)
 

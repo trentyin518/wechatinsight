@@ -3,6 +3,7 @@ import Link from "next/link";
 import { DataProvenance } from "@/components/DataProvenance";
 import { RecollectButton } from "@/components/console/RecollectButton";
 import { SelectionButton } from "@/components/console/SelectionButton";
+import { AccountAvatar } from "@/components/AccountAvatar";
 import type { AccountOut } from "@/lib/types";
 
 function formatWan(value: number | null | undefined): string {
@@ -31,7 +32,6 @@ export function AccountResultCard({
   account: AccountOut;
   initialSelected?: boolean;
 }) {
-  const initial = account.name.trim().slice(0, 1) || "号";
   const typeLabel =
     account.account_type === "subscription"
       ? "订阅号"
@@ -55,12 +55,7 @@ export function AccountResultCard({
       <div className="acct-main">
         <div className="acct-head">
           <div className="acct-avatar">
-            {account.avatar_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={account.avatar_url} alt="" />
-            ) : (
-              <span>{initial}</span>
-            )}
+            <AccountAvatar avatarUrl={account.avatar_url} name={account.name} />
           </div>
           <div className="acct-headinfo">
             <div className="acct-name-row">

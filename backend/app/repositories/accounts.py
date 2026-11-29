@@ -48,16 +48,24 @@ def get_by_id(session: Session, account_id: int) -> WechatAccount | None:
     return session.get(WechatAccount, account_id)
 
 
+# A job that has been "active" (PENDING/RUNNING/RETRY) for longer than this is
+# treated as stale: it no longer counts toward "采集中…", so a crashed worker or
+# an endlessly-retrying job can't spin the UI forever.
+_COLLECTING_TTL = timedelta(minutes=30)
+
+
 def ids_with_pending_collection(session: Session, account_ids: list[int]) -> set[int]:
-    """Subset of ``account_ids`` with an in-flight demand-driven collection job.
+    """Subset of ``account_ids`` with a *fresh* in-flight collection job.
 
     Counts both the article-sync phase (job targets the account) and the
     metrics phase (job targets one of the account's articles), so the UI can
-    show "采集中…" until the enrichment settles.
+    show "采集中…" until the enrichment settles. Jobs older than
+    ``_COLLECTING_TTL`` are ignored so a stuck job doesn't show "采集中" forever.
     """
     if not account_ids:
         return set()
     active = (JobStatus.PENDING, JobStatus.RUNNING, JobStatus.RETRY)
+    cutoff = datetime.now(timezone.utc) - _COLLECTING_TTL
 
     pending: set[int] = set(
         session.scalars(
@@ -66,6 +74,7 @@ def ids_with_pending_collection(session: Session, account_ids: list[int]) -> set
                 SyncJob.target_type == "account",
                 SyncJob.target_id.in_(account_ids),
                 SyncJob.status.in_(active),
+                SyncJob.updated_at >= cutoff,
             )
         )
     )
@@ -77,6 +86,7 @@ def ids_with_pending_collection(session: Session, account_ids: list[int]) -> set
                 SyncJob.job_type == JobType.SYNC_METRICS,
                 SyncJob.target_type == "article",
                 SyncJob.status.in_(active),
+                SyncJob.updated_at >= cutoff,
                 WechatArticle.account_id.in_(account_ids),
             )
         )
@@ -501,7 +511,8 @@ def refresh_derived_attributes(session: Session, account: WechatAccount) -> None
     if not articles:
         return
 
-    account.article_count = len(articles)
+    if account.article_count is None:
+        account.article_count = len(articles)
 
     latest = articles_repo.latest_metric_map(session, [a.id for a in articles])
     reads = [m.read_count for m in latest.values()]
@@ -532,7 +543,8 @@ def refresh_derived_attributes(session: Session, account: WechatAccount) -> None
         if region:
             region_counts[region] = region_counts.get(region, 0) + 1
     if region_counts:
-        account.region = max(region_counts.items(), key=lambda kv: kv[1])[0]
+        if not account.region:
+            account.region = max(region_counts.items(), key=lambda kv: kv[1])[0]
 
     session.flush()
 

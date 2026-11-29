@@ -176,12 +176,43 @@ class XmediProvider:
         raise DataSourceUnavailable()
 
     # --- mapping ---------------------------------------------------------
-    def _map_account(self, item: dict[str, Any]) -> ProviderAccount:
+    @staticmethod
+    def _account_type_from_service_type(value: Any) -> str | None:
+        if value is None:
+            return None
+        try:
+            code = int(value)
+        except (TypeError, ValueError):
+            return None
+        # Xmedi service_type: 0 = 订阅号, 1 = 服务号.
+        return {0: "subscription", 1: "service"}.get(code)
+
+    def _build_account(self, data: dict[str, Any], fallback_id: str | None) -> ProviderAccount:
+        """Map a raw xmedi account payload. Officially the profile endpoint only
+        guarantees ``account_id`` + ``name``, but in practice it also returns
+        signature(简介) / ip_wording(IP属地) / original_article_count(发文数) /
+        service_type(账号类型) / 头像 — lift those optional fields when present.
+        """
+        avatar = (
+            data.get("avatar")
+            or data.get("avatar_url")
+            or data.get("head_img")
+            or data.get("round_head_img")
+        )
         return ProviderAccount(
             provider=self.name,
-            provider_account_id=str(item.get("account_id") or ""),
-            name=_clean_text(item.get("name")) or "",
+            provider_account_id=str(data.get("account_id") or fallback_id or ""),
+            name=_clean_text(data.get("name")) or "",
+            wechat_id=_clean_text(data.get("alias") or data.get("wechat_id")),
+            avatar_url=str(avatar) if avatar else None,
+            description=_clean_text(data.get("signature")) or _clean_text(data.get("description")),
+            region=_clean_text(data.get("ip_wording")),
+            article_count=_as_int(data.get("original_article_count")),
+            account_type=self._account_type_from_service_type(data.get("service_type")),
         )
+
+    def _map_account(self, item: dict[str, Any]) -> ProviderAccount:
+        return self._build_account(item, "")
 
     def _map_article(self, item: dict[str, Any]) -> ProviderArticle:
         return ProviderArticle(
@@ -219,11 +250,7 @@ class XmediProvider:
             raise
         if not data:
             return None
-        return ProviderAccount(
-            provider=self.name,
-            provider_account_id=str(data.get("account_id") or provider_account_id),
-            name=_clean_text(data.get("name")) or "",
-        )
+        return self._build_account(data, provider_account_id)
 
     async def get_articles(
         self,
