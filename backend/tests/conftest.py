@@ -42,6 +42,10 @@ os.environ["SEARCH_RETRY_ENABLED"] = "false"
 # Collection is OFF by default in production-ish runtime; enable it here so the
 # worker tests can exercise the (demand-gated) collection mechanics directly.
 os.environ["COLLECTION_ENABLED"] = "true"
+# V1.1：生产默认关闭「按需补数据 / 实时内容搜索」（不自动依赖第三方）。测试里显式打开，
+# 以覆盖这些（当前用 mock provider 的）代码路径，保持既有用例确定性。
+os.environ["ON_DEMAND_SYNC_ENABLED"] = "true"
+os.environ["CONTENT_SEARCH_LIVE_ENABLED"] = "true"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

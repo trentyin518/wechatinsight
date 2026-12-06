@@ -90,7 +90,7 @@ export function searchAccounts(
 export function searchAccountsWithFilters(
   params: Record<string, string>,
   pageSize = 20,
-  live = true,
+  live = false,
 ): Promise<AccountSearchResponse> {
   const query = new URLSearchParams({ page_size: String(pageSize), ...params });
   if (!live) query.set("live", "false");

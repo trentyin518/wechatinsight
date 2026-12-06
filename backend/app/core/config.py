@@ -53,9 +53,12 @@ class Settings:
     qovia_base_url: str
     xmedi_api_key: str
     xmedi_base_url: str
-    # Ordered data sources for automatic failover. Default (env unset) is
-    # ``xmedi,qovia`` — Xmedi first, Qovia as fallback. Empty => default_provider.
+    # Ordered data sources for automatic failover. Empty => default_provider.
+    # V1.1：默认数据源为自建库；第三方供应商需显式开启（见 vendor_collection_enabled
+    # 或在 PROVIDER_ORDER 中显式列出），否则不会被当作可用来源。
     provider_order: tuple[str, ...] = ()
+    # 第三方供应商（xmedi/qovia）默认关闭，作为可插拔采集通道按需显式开启。
+    vendor_collection_enabled: bool = False
     # Search-result cache: identical keywords are answered from the DB instead of
     # hitting a billed provider again. Empty results are kept longer on purpose.
     search_cache_ttl_hours: int = 24
@@ -179,8 +182,9 @@ def get_settings() -> Settings:
         xmedi_base_url=os.getenv("XMEDI_BASE_URL", "https://www.xmedi.cn/api/v1"),
         provider_order=tuple(
             p.strip().lower()
-            # 首选极媒（xmedi），失败自动切换到 Qovia 兜底。
-            for p in os.getenv("PROVIDER_ORDER", "xmedi,qovia").split(",")
+            # V1.1：默认数据源为自建库；第三方供应商需显式配置 PROVIDER_ORDER
+            # 或设置 VENDOR_COLLECTION_ENABLED=true 才会被当作可用来源。
+            for p in os.getenv("PROVIDER_ORDER", "").split(",")
             if p.strip()
         ),
         search_cache_ttl_hours=_int(os.getenv("SEARCH_CACHE_TTL_HOURS"), 24),
@@ -190,13 +194,14 @@ def get_settings() -> Settings:
         search_retry_interval_seconds=_int(os.getenv("SEARCH_RETRY_INTERVAL_SECONDS"), 30),
         search_retry_enabled=_bool(os.getenv("SEARCH_RETRY_ENABLED"), False),
         collection_enabled=_bool(os.getenv("COLLECTION_ENABLED"), False),
+        vendor_collection_enabled=_bool(os.getenv("VENDOR_COLLECTION_ENABLED"), False),
         metrics_min_interval_hours=_int(os.getenv("METRICS_MIN_INTERVAL_HOURS"), 24),
-        on_demand_sync_enabled=_bool(os.getenv("ON_DEMAND_SYNC_ENABLED"), True),
+        on_demand_sync_enabled=_bool(os.getenv("ON_DEMAND_SYNC_ENABLED"), False),
         on_demand_sync_ttl_hours=_int(os.getenv("ON_DEMAND_SYNC_TTL_HOURS"), 12),
         article_sync_max_pages=_int(os.getenv("ARTICLE_SYNC_MAX_PAGES"), 1),
         metrics_per_account_limit=_int(os.getenv("METRICS_PER_ACCOUNT_LIMIT"), 10),
         metrics_concurrency=_int(os.getenv("METRICS_CONCURRENCY"), 6),
-        content_search_live_enabled=_bool(os.getenv("CONTENT_SEARCH_LIVE_ENABLED"), True),
+        content_search_live_enabled=_bool(os.getenv("CONTENT_SEARCH_LIVE_ENABLED"), False),
         content_search_page_size=_int(os.getenv("CONTENT_SEARCH_PAGE_SIZE"), 20),
         content_search_cache_ttl_seconds=_int(
             os.getenv("CONTENT_SEARCH_CACHE_TTL_SECONDS"), 600

@@ -77,12 +77,23 @@ def _resolve_single(name: str, settings: Settings) -> WeChatProvider:
     return _INSTANCES[resolved]
 
 
+_VENDOR_PROVIDERS = frozenset({"xmedi", "qovia"})
+
+
+def _vendor_opted_in(name: str, settings: Settings) -> bool:
+    """第三方供应商需显式开启：全局开关，或在 PROVIDER_ORDER 中显式列出。"""
+    return bool(settings.vendor_collection_enabled) or name in settings.provider_order
+
+
 def _is_configured(name: str, settings: Settings) -> bool:
     """Whether a provider has the credentials needed to be worth calling."""
     if name == "qovia":
-        return bool(settings.qovia_api_key)
+        return bool(settings.qovia_api_key) and _vendor_opted_in(name, settings)
     if name == "xmedi":
-        return bool(settings.xmedi_api_key)
+        return bool(settings.xmedi_api_key) and _vendor_opted_in(name, settings)
+    if name == "mock":
+        # mock 仅用于开发/测试；生产环境不作为可用数据源（避免伪造数据）。
+        return not settings.is_production
     return True
 
 
@@ -96,7 +107,18 @@ def _build_chain(settings: Settings) -> WeChatProvider:
         if name not in names:
             names.append(name)
     if not names:
-        names = [settings.default_provider.strip().lower()]
+        default_name = settings.default_provider.strip().lower()
+        if default_name in _FACTORIES and _is_configured(default_name, settings):
+            names = [default_name]
+        elif not settings.is_production:
+            # 开发/测试环境无可用来源时回退到 mock，保证本地可运行。
+            names = ["mock"]
+        else:
+            raise AppError(
+                "未启用任何数据源：默认数据源为自建库；如需使用第三方供应商，"
+                "请设置 VENDOR_COLLECTION_ENABLED=true 或显式配置 PROVIDER_ORDER。",
+                code="NO_PROVIDER_ENABLED",
+            )
     providers = [_resolve_single(name, settings) for name in names]
     if len(providers) == 1:
         return providers[0]

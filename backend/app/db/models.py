@@ -8,16 +8,19 @@ Design invariants (see design.md / specs):
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Float,
     ForeignKey,
     Index,
     String,
     Text,
     UniqueConstraint,
+    Uuid,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -208,6 +211,14 @@ class WechatAccount(Base):
     )
     last_synced_at: Mapped[datetime | None] = mapped_column(timestamptz(), nullable=True)
 
+    # V1.1 自建数据基础：内部稳定 UID、监测分层、首次/最近出现时间。
+    account_uid: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True, default=uuid.uuid4)
+    monitoring_tier: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="L1", server_default="L1"
+    )
+    first_seen_at: Mapped[datetime | None] = mapped_column(timestamptz(), nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(timestamptz(), nullable=True)
+
     articles: Mapped[list["WechatArticle"]] = relationship(back_populates="account")
     mappings: Mapped[list["ProviderAccountMapping"]] = relationship(back_populates="account")
 
@@ -243,6 +254,10 @@ class WechatArticle(Base):
     article_url: Mapped[str] = mapped_column(Text, nullable=False)
     normalized_url: Mapped[str] = mapped_column(Text, nullable=False)
 
+    # V1.1：内部稳定 UID 与内容指纹，去重优先稳定 ID / 规范化 URL。
+    article_uid: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True, default=uuid.uuid4)
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     author: Mapped[str | None] = mapped_column(Text, nullable=True)
     ip_region: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -275,6 +290,11 @@ class ArticleMetric(Base):
     article_id: Mapped[int] = mapped_column(ForeignKey("wechat_articles.id"), nullable=False)
 
     provider: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    # V1.1：来源追溯、授权引用与原始记录引用（授权指标）。
+    source_id: Mapped[int | None] = mapped_column(ForeignKey("data_providers.id"), nullable=True)
+    authorization_id: Mapped[int | None] = mapped_column(ForeignKey("data_authorizations.id"), nullable=True)
+    raw_payload_id: Mapped[int | None] = mapped_column(ForeignKey("raw_source_records.id"), nullable=True)
 
     read_count: Mapped[int | None] = mapped_column(nullable=True)
     like_count: Mapped[int | None] = mapped_column(nullable=True)
@@ -445,3 +465,8 @@ class SelectionItem(Base):
         UniqueConstraint("user_id", "account_id", name="uq_selection_user_account"),
         Index("idx_selection_user", "user_id"),
     )
+
+
+# 注册 V1.1 自建数据基础新增表（AccountSourceMapping / 授权 / 原始记录 / 指标状态 /
+# 每日聚合 / 行业分类 / 基准 / 评分）。导入即向 Base.metadata 注册，供迁移与 create_all 使用。
+from app.db import models_selfhosted  # noqa: E402,F401

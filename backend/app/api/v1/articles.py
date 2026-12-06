@@ -46,7 +46,7 @@ async def search_articles(
     time_days: int = Query(0, ge=0, description="发布时间范围（天，0=全部）"),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    live: bool = Query(True, description="是否在本地无结果时从数据源实时补齐"),
+    live: bool = Query(False, description="默认只读本地库；设为 true 才从数据源实时补齐"),
     session: Session = Depends(get_db),
     _user: User | None = Depends(require_approved),
 ) -> ArticleSearchResponse:

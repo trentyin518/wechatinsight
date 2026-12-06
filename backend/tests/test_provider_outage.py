@@ -47,7 +47,7 @@ def test_health_stays_up_during_outage(client: TestClient, provider_outage: None
 
 
 def test_cold_search_degrades_to_503_envelope(client: TestClient, provider_outage: None) -> None:
-    response = client.get("/api/v1/accounts", params={"q": "zzz-not-cached-keyword"})
+    response = client.get("/api/v1/accounts", params={"q": "zzz-not-cached-keyword", "live": "true"})
     assert response.status_code == 503
     body = response.json()
     assert body["error"]["code"] == "DATA_SOURCE_UNAVAILABLE"

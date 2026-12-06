@@ -41,14 +41,14 @@ def test_health(client):
 
 
 def test_search_cold_start_then_local(client):
-    first = client.get("/api/v1/accounts", params={"q": "示例"})
+    first = client.get("/api/v1/accounts", params={"q": "示例", "live": "true"})
     assert first.status_code == 200
     body = first.json()
     assert body["total"] >= 1
     assert body["items"]
     assert body["items"][0]["provider"] == "mock"
 
-    second = client.get("/api/v1/accounts", params={"q": "示例"})
+    second = client.get("/api/v1/accounts", params={"q": "示例", "live": "true"})
     assert second.status_code == 200
     assert second.json()["total"] == body["total"]
 

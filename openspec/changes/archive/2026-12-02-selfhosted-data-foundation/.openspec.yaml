@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-12-01
+goal: 不再将 Qovia/xmedi 等第三方数据 API 作为基础依赖，改为自主数据建设

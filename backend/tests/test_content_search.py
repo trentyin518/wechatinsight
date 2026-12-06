@@ -104,7 +104,7 @@ def test_articles_endpoint_falls_back_to_live_content(client, monkeypatch):
     monkeypatch.setattr(articles_service, "get_provider", lambda: _Fake())
 
     # Cold cache: endpoint returns pending immediately (prime scheduled), no items.
-    resp = client.get("/api/v1/articles", params={"q": "阳江日报"})
+    resp = client.get("/api/v1/articles", params={"q": "阳江日报", "live": "true"})
     assert resp.status_code == 200
     body = resp.json()
     assert body["source"] == "pending"
@@ -117,7 +117,7 @@ def test_articles_endpoint_falls_back_to_live_content(client, monkeypatch):
         [ProviderArticle(provider="fake", title="实时标题",
                          url="https://mp.weixin.qq.com/s?__biz=X", author="作者A", is_original=True)],
     )
-    resp2 = client.get("/api/v1/articles", params={"q": "阳江日报"})
+    resp2 = client.get("/api/v1/articles", params={"q": "阳江日报", "live": "true"})
     body2 = resp2.json()
     assert body2["source"] == "live"
     assert len(body2["items"]) == 1

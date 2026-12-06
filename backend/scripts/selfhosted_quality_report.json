@@ -1,0 +1,43 @@
+{
+  "first_import": {
+    "created_accounts": 100,
+    "reused_accounts": 0,
+    "created_articles": 100,
+    "reused_articles": 0,
+    "snapshots": 100,
+    "skipped_snapshots": 0,
+    "row_errors": 1
+  },
+  "second_import": {
+    "created_accounts": 0,
+    "reused_accounts": 100,
+    "created_articles": 0,
+    "reused_articles": 100,
+    "snapshots": 0,
+    "skipped_snapshots": 100,
+    "row_errors": 1
+  },
+  "parsed_errors_first": 1,
+  "idempotent": true,
+  "quality_report": {
+    "sources": 1,
+    "sources_license": {
+      "operator_import": {
+        "is_enabled": true,
+        "is_authorized": true,
+        "license_basis": "运营者授权协议 v1"
+      }
+    },
+    "accounts": 100,
+    "source_mappings": 100,
+    "metric_snapshots": 100,
+    "daily_metric_rows": 100,
+    "avg_data_coverage": 1.0,
+    "authorizations_by_status": {
+      "active": 1
+    },
+    "jobs_by_status": {},
+    "job_success_rate": null,
+    "job_failed": 0
+  }
+}
